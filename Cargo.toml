@@ -6,7 +6,7 @@ edition = "2021"
 
 [dependencies]
 anyhow = "1.0.89"
-axum = "0.7.5"
+axum = { version = "0.7.5", features = ["http2"] }
 clap = { version = "4.5.17", features = ["derive"] }
 futures = "0.3.30"
 humantime = "2.1.0"
