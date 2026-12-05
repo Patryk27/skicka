@@ -1,0 +1,14 @@
+skicka - send files between machines without storing them anywhere!
+
+    cat your-file.txt | curl -sT - {remote}
+    # or
+    cat your-file.txt | curl -sT - '{remote}?name=your-file.txt'
+
+... note down the link, and then run this on the target machine:
+
+    curl -OJ {remote}/foo-bar
+    # or
+    wget --content-disposition {remote}/foo-bar
+
+~ https://github.com/Patryk27/skicka
+

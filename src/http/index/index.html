@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>skicka</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1115;
+        --border: #2a2f3a;
+        --text: #e6e8ee;
+        --muted: #8b93a5;
+        --accent: #5eb0ef;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 1em;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+
+      main {
+        width: min(100%, 640px);
+        padding: 1em;
+        background: #181b22;
+        border: 1px solid var(--border);
+      }
+
+      h1 {
+        margin: 0;
+        font: bold 22px monospace;
+        letter-spacing: 1px;
+      }
+
+      #drop {
+        padding: 2em 1em;
+        border: 2px dashed var(--border);
+        color: var(--muted);
+        text-align: center;
+        cursor: pointer;
+      }
+
+      #drop:hover,
+      #drop.over {
+        border-color: var(--accent);
+      }
+
+      #drop div {
+        color: var(--text);
+        font-size: 17px;
+      }
+
+      #status {
+        margin-top: 1.25em;
+        padding: 0.75em;
+        border: 1px solid var(--border);
+      }
+
+      #status div {
+        display: flex;
+        gap: 0.5em;
+        white-space: nowrap;
+      }
+
+      #result div {
+        display: flex;
+      }
+
+      #file-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 600;
+      }
+
+      #about {
+        margin: 0.25em 0 1em;
+        color: var(--muted);
+      }
+
+      #about a {
+        color: inherit;
+      }
+
+      #about a:hover {
+        color: var(--accent);
+      }
+
+      #file-size,
+      #hint,
+      #result p {
+        color: var(--muted);
+      }
+
+      #hint[data-state="done"] {
+        color: #6fd08c;
+      }
+
+      #hint[data-state="error"] {
+        color: #ef6f6f;
+      }
+
+      #result p {
+        margin: 1em 0 0.4em;
+      }
+
+      input,
+      pre {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        padding: 0.5em 0.75em;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        font: 13px monospace;
+        overflow-x: auto;
+      }
+
+      #again {
+        margin: 0.75em 0 0;
+        text-align: right;
+      }
+
+      button {
+        padding: 0.5em 1em;
+        background: var(--accent);
+        border: none;
+        color: #0b1622;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>skicka</h1>
+
+      <p id="about">
+        send files between machines without storing them anywhere ·
+        <a href="https://github.com/Patryk27/skicka">see code</a>
+      </p>
+
+      <div id="drop">
+        <div>drop a file here</div>
+        or click to choose one
+      </div>
+
+      <input type="file" id="file-input" hidden />
+
+      <div id="status" hidden>
+        <div>
+          <span id="file-name"></span>
+          <span id="file-size"></span>
+        </div>
+        <span id="hint"></span>
+      </div>
+
+      <p id="again" hidden>
+        <button>send another file</button>
+      </p>
+
+      <div id="result" hidden>
+        <p>share this link (one-shot):</p>
+        <div>
+          <input type="text" id="link" readonly />
+          <button id="copy">copy</button>
+        </div>
+        <p>or run one of these on the target machine:</p>
+        <pre id="cmd"></pre>
+        <p>keep this tab open until the download completes</p>
+      </div>
+    </main>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+
+      function human(bytes) {
+        const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+        let i = 0;
+
+        while (bytes >= 1024 && i < units.length - 1) {
+          bytes /= 1024;
+          i++;
+        }
+
+        return `${bytes.toFixed(i ? 1 : 0)} ${units[i]}`;
+      }
+
+      function setHint(state, text) {
+        $("hint").dataset.state = state;
+        $("hint").textContent = text;
+      }
+
+      function finish(state, text) {
+        setHint(state, text);
+        $("result").hidden = true;
+        $("again").hidden = false;
+      }
+
+      async function start(file) {
+        $("about").hidden = true;
+        $("drop").hidden = true;
+        $("status").hidden = false;
+        $("file-name").textContent = file.name;
+        $("file-size").textContent = human(file.size);
+        $("copy").textContent = "copy";
+        setHint("uploading", "uploading...");
+
+        let res;
+
+        try {
+          res = await fetch(`reserve?name=${encodeURIComponent(file.name)}`, {
+            method: "POST",
+          });
+        } catch {
+          return finish("error", "couldn't reach the server");
+        }
+
+        if (!res.ok) {
+          return finish("error", await describe(res));
+        }
+
+        const raw = (await res.text()).trim();
+
+        showLink(raw);
+        setHint("waiting", "waiting for the download to start...");
+
+        try {
+          res = await fetch(raw.split("/").pop(), {
+            method: "PUT",
+            body: file,
+          });
+        } catch {
+          return finish("error", "transfer failed - lost connection");
+        }
+
+        if (!res.ok) {
+          return finish("error", `transfer failed - ${await describe(res)}`);
+        }
+
+        finish("done", "transfer complete");
+      }
+
+      async function describe(res) {
+        const text = (await res.text().catch(() => "")).trim();
+
+        return text || `got HTTP ${res.status}`;
+      }
+
+      function showLink(raw) {
+        const url = new URL(raw, location.href).href;
+
+        $("link").value = url;
+        $("cmd").textContent = `curl -OJ ${url}\n# or\nwget --content-disposition ${url}`;
+        $("result").hidden = false;
+      }
+
+      $("drop").addEventListener("click", () => {
+        $("file-input").click();
+      });
+
+      $("drop").addEventListener("dragover", (e) => {
+        e.preventDefault();
+        $("drop").classList.add("over");
+      });
+
+      $("drop").addEventListener("dragleave", () => {
+        $("drop").classList.remove("over");
+      });
+
+      $("drop").addEventListener("drop", (e) => {
+        e.preventDefault();
+        $("drop").classList.remove("over");
+
+        if (e.dataTransfer.files.length) {
+          start(e.dataTransfer.files[0]);
+        }
+      });
+
+      $("file-input").addEventListener("change", () => {
+        if ($("file-input").files.length) {
+          start($("file-input").files[0]);
+        }
+
+        $("file-input").value = "";
+      });
+
+      $("again").addEventListener("click", () => {
+        $("again").hidden = true;
+        $("status").hidden = true;
+        $("about").hidden = false;
+        $("drop").hidden = false;
+      });
+
+      $("copy").addEventListener("click", async () => {
+        $("link").select();
+
+        try {
+          await navigator.clipboard.writeText($("link").value);
+        } catch {
+          document.execCommand("copy");
+        }
+
+        $("copy").textContent = "copied";
+      });
+    </script>
+  </body>
+</html>

@@ -1,17 +1,17 @@
 [package]
 name = "skicka"
-version = "1.0.0"
+version = "2.0.0"
 authors = ["Patryk Wychowaniec <pwychowaniec@pm.me>"]
 edition = "2021"
 
 [dependencies]
-anyhow = "1.0.89"
-axum = { version = "0.7.5", features = ["http2"] }
-clap = { version = "4.5.17", features = ["derive"] }
-futures = "0.3.30"
-humantime = "2.1.0"
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["http2"] }
+clap = { version = "4.6.10", features = ["derive"] }
+futures = "0.3.34"
 names = { version = "0.14.0", default-features = false }
-serde = { version = "1.0.210", features = ["derive"] }
-tokio = { version = "1.40.0", features = ["full"] }
-tokio-stream = "0.1.16"
+percent-encoding = "2.3.2"
+serde = { version = "1.0.229", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-stream = "0.1.19"
 ubyte = "0.10.4"
